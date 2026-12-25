@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Krikbuzz Live">
+<<<<<<< HEAD
   <rect width="512" height="512" rx="112" fill="#e6f4fd"/>
   <circle cx="392" cy="120" r="120" fill="#a9dcf5"/>
   <rect x="128" y="120" width="96" height="96" rx="26" fill="#f5c518"/>
@@ -6,4 +7,13 @@
   <rect x="128" y="250" width="256" height="34" rx="17" fill="#f5c518"/>
   <rect x="128" y="310" width="180" height="26" rx="13" fill="#2fa05a"/>
   <rect x="128" y="360" width="120" height="26" rx="13" fill="#d63031"/>
+=======
+  <rect width="512" height="512" rx="112" fill="#071b2b"/>
+  <circle cx="392" cy="120" r="120" fill="#12384a"/>
+  <rect x="128" y="120" width="96" height="96" rx="26" fill="#f7a936"/>
+  <text x="176" y="190" font-family="Arial, Helvetica, sans-serif" font-size="72" font-weight="700" text-anchor="middle" fill="#082031">K</text>
+  <rect x="128" y="250" width="256" height="34" rx="17" fill="#f7a936"/>
+  <rect x="128" y="310" width="180" height="26" rx="13" fill="#9fb2bc"/>
+  <rect x="128" y="360" width="120" height="26" rx="13" fill="#ff5757"/>
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 </svg>

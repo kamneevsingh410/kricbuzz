@@ -54,6 +54,7 @@ TRAINING = {
     ],
     "run_rate": [
         "what is the run rate", "what is the current run rate", "run rate", "scoring rate",
+<<<<<<< HEAD
         "how many runs per over",
     ],
     "target": [
@@ -65,6 +66,9 @@ TRAINING = {
     "result": [
         "who won the match", "who wins the match", "who is winning the match",
         "what is the match result", "match result", "who was the winner",
+=======
+        "how many runs per over", "required run rate",
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
     ],
     "overs": [
         "how many overs have been bowled", "how many overs", "what over is it", "current over",
@@ -106,7 +110,11 @@ TRAINING = {
     ],
     "unknown": [
         "who will win the match", "what is the weather", "who won the world cup", "what is the pitch report",
+<<<<<<< HEAD
         "who is the best player in the world", "how old is the player",
+=======
+        "who is the best player in the world", "how old is the player", "what is the target",
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
         "which team will win", "predict the result",
     ],
 }

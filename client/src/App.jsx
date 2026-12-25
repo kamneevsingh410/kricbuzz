@@ -87,6 +87,7 @@ function ballBadge(ball) {
   return String(ball.runs ?? 0);
 }
 
+<<<<<<< HEAD
 function buildInningsChart(balls, innings, maxOvers) {
   const overs = Array.from({ length: Math.max(1, maxOvers) }, (_, index) => ({ over: index, runs: 0, wickets: 0, legal: 0 }));
   for (const ball of balls) {
@@ -121,6 +122,10 @@ function currentPath() {
 export default function App() {
   const [user, setUser] = useState(getStoredUser);
   const [path, setPath] = useState(currentPath);
+=======
+export default function App() {
+  const [user, setUser] = useState(getStoredUser);
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
   const [tab, setTab] = useState('live');
   const [matches, setMatches] = useState([]);
   const [balls, setBalls] = useState([]);
@@ -128,7 +133,10 @@ export default function App() {
   const [chat, setChat] = useState([]);
   const [summaries, setSummaries] = useState([]);
   const [myPredictions, setMyPredictions] = useState([]);
+<<<<<<< HEAD
   const [iccFeed, setIccFeed] = useState({ state: 'loading', matches: [], updatedAt: null, error: '', source: '', sourceUrl: '' });
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
   const [loadState, setLoadState] = useState('loading');
   const [loadError, setLoadError] = useState('');
   const [offline, setOffline] = useState(false);
@@ -161,7 +169,10 @@ export default function App() {
   });
 
   const lastSeqRef = useRef(0);
+<<<<<<< HEAD
   const matchRefreshTimerRef = useRef(null);
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
   const connectedOnceRef = useRef(false);
   const chatListRef = useRef(null);
   const alertsRef = useRef(false);
@@ -172,15 +183,20 @@ export default function App() {
     title: 'India vs Australia · Demo Match',
     team_a: 'India',
     team_b: 'Australia',
+<<<<<<< HEAD
     status: 'live',
     max_overs: 6,
     chase: null,
     result: null
+=======
+    status: 'live'
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
   };
   const score = useMemo(() => scoreFromBalls(balls), [balls]);
   const battingTeam = score.innings % 2 === 1 ? match.team_a : match.team_b;
   const bowlingTeam = score.innings % 2 === 1 ? match.team_b : match.team_a;
   const nextOver = Math.ceil(score.legalBalls / 6);
+<<<<<<< HEAD
   const liveIccMatch = iccFeed.matches.find((item) => item.status === 'live') || null;
   const latestSummary = summaries.length ? summaries[summaries.length - 1] : null;
   const myPickForNextOver = myPredictions.find((item) => item.innings === score.innings && item.over_no === nextOver);
@@ -190,6 +206,11 @@ export default function App() {
   const chase = match.chase || null;
   const resultText = match.result?.result || '';
   const chartData = useMemo(() => buildInningsChart(balls, score.innings, matchMaxOvers), [balls, score.innings, matchMaxOvers]);
+=======
+  const latestSummary = summaries.length ? summaries[summaries.length - 1] : null;
+  const myPickForNextOver = myPredictions.find((item) => item.innings === score.innings && item.over_no === nextOver);
+  const recentBalls = useMemo(() => [...balls].reverse(), [balls]);
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 
   const loadAll = useCallback(async () => {
     setLoadState('loading');
@@ -223,7 +244,11 @@ export default function App() {
     } catch (error) {
       const cached = loadSnapshot(MATCH_ID);
       if (cached) {
+<<<<<<< HEAD
         setMatches([{ id: MATCH_ID, title: 'India vs Australia · Demo Match', team_a: 'India', team_b: 'Australia', status: 'live', max_overs: 6, chase: null, result: null }]);
+=======
+        setMatches([{ id: MATCH_ID, title: 'India vs Australia · Demo Match', team_a: 'India', team_b: 'Australia', status: 'live' }]);
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
         setBalls(cached.balls || []);
         lastSeqRef.current = (cached.balls || []).reduce((max, ball) => Math.max(max, Number(ball.seq) || 0), 0);
         setLeaderboard(cached.leaderboard || []);
@@ -241,6 +266,7 @@ export default function App() {
   useEffect(() => { loadAll(); }, [loadAll]);
 
   useEffect(() => {
+<<<<<<< HEAD
     const onPop = () => setPath(currentPath());
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -294,6 +320,8 @@ export default function App() {
   useEffect(() => () => clearTimeout(matchRefreshTimerRef.current), []);
 
   useEffect(() => {
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
     if (!toast) return undefined;
     const timer = setTimeout(() => setToast(null), 5000);
     return () => clearTimeout(timer);
@@ -304,7 +332,10 @@ export default function App() {
     if (msg.type === 'ball') {
       lastSeqRef.current = Math.max(lastSeqRef.current, Number(msg.seq) || 0);
       setBalls((old) => mergeBalls(old, msg));
+<<<<<<< HEAD
       scheduleMatchRefresh();
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
       if (msg.is_wicket) {
         const text = `${msg.batter} is out (${msg.wicket_type || 'wicket'}) off ${msg.bowler}.`;
         setAnnouncement(text);
@@ -325,7 +356,10 @@ export default function App() {
         if (getToken()) {
           api(`/matches/${MATCH_ID}/predictions/me`).then((res) => setMyPredictions(res.predictions || [])).catch(() => {});
         }
+<<<<<<< HEAD
         refreshMatches();
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
       }
       connectedOnceRef.current = true;
     } else if (msg.type === 'chat' && msg.message) {
@@ -335,6 +369,7 @@ export default function App() {
       if (getToken()) {
         api(`/matches/${MATCH_ID}/predictions/me`).then((res) => setMyPredictions(res.predictions || [])).catch(() => {});
       }
+<<<<<<< HEAD
     } else if (msg.type === 'result' && typeof msg.result === 'string') {
       const result = {
         match_no: msg.match_no,
@@ -346,6 +381,8 @@ export default function App() {
       setMatches((old) => old.map((item) => (item.id === MATCH_ID ? { ...item, result } : item)));
       setAnnouncement(msg.result);
       refreshMatches();
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
     } else if (msg.type === 'summary') {
       setSummaries((old) => {
         const entry = { innings: msg.innings, team: msg.team, summary: msg.summary, highlights: msg.highlights || [] };
@@ -355,7 +392,11 @@ export default function App() {
         return [...old, entry];
       });
     }
+<<<<<<< HEAD
   }, [refreshMatches, scheduleMatchRefresh]);
+=======
+  }, []);
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 
   // Live socket with reconnect + replay: every reconnect sends since=<last seq>.
   useEffect(() => {
@@ -363,6 +404,7 @@ export default function App() {
     let disposed = false;
     let socket = null;
     let retryTimer = null;
+<<<<<<< HEAD
     let pollTimer = null;
     let polling = false;
     let pollBusy = false;
@@ -405,6 +447,12 @@ export default function App() {
         startPolling();
         return;
       }
+=======
+    let attempt = 0;
+
+    const scheduleRetry = () => {
+      if (disposed) return;
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
       const delay = Math.min(5000, 400 * (2 ** attempt));
       attempt += 1;
       clearTimeout(retryTimer);
@@ -435,7 +483,11 @@ export default function App() {
       };
       socket.onerror = () => { /* onclose follows and schedules the retry */ };
       socket.onclose = () => {
+<<<<<<< HEAD
         if (disposed || polling) return;
+=======
+        if (disposed) return;
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
         setConn('reconnecting');
         scheduleRetry();
       };
@@ -445,10 +497,16 @@ export default function App() {
     return () => {
       disposed = true;
       clearTimeout(retryTimer);
+<<<<<<< HEAD
       clearInterval(pollTimer);
       try { socket?.close(); } catch { /* ignore */ }
     };
   }, [loadState, handleMessage, scheduleMatchRefresh]);
+=======
+      try { socket?.close(); } catch { /* ignore */ }
+    };
+  }, [loadState, handleMessage]);
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 
   // Keep a local snapshot so the scorecard still opens when offline.
   useEffect(() => {
@@ -482,7 +540,10 @@ export default function App() {
       setUser(data.user);
       setAuthForm({ name: '', email: '', password: '' });
       setToast({ kind: 'ok', text: mode === 'signup' ? `Welcome to Krikbuzz, ${data.user.name}!` : `Welcome back, ${data.user.name}!` });
+<<<<<<< HEAD
       if (currentPath() === '/login') navigate('/');
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
       try {
         const mine = await api(`/matches/${MATCH_ID}/predictions/me`);
         setMyPredictions(mine.predictions || []);
@@ -585,6 +646,7 @@ export default function App() {
     loadAll();
   }
 
+<<<<<<< HEAD
   if (path === '/login') {
     return (
       <div className="app-shell">
@@ -619,24 +681,38 @@ export default function App() {
     );
   }
 
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main">Skip to match centre</a>
 
       <header className="topbar">
+<<<<<<< HEAD
         <a className="brand" href="/" aria-label="Krikbuzz Live home" onClick={(event) => { event.preventDefault(); navigate('/'); }}>
+=======
+        <a className="brand" href="/" aria-label="Krikbuzz Live home">
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
           <span className="brand-mark" aria-hidden="true">K</span>
           <span>KRIKBUZZ <b>LIVE</b></span>
         </a>
         <div className="top-actions">
+<<<<<<< HEAD
           <span className="live-pill"><i aria-hidden="true" /> {liveIccMatch ? 'LIVE ICC' : 'LIVE DEMO'}</span>
+=======
+          <span className="live-pill"><i aria-hidden="true" /> LIVE DEMO</span>
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
           {user ? (
             <>
               <span className="user-name">{user.name} · {user.role}</span>
               <button type="button" className="ghost-btn" onClick={logout}>Log out</button>
             </>
           ) : (
+<<<<<<< HEAD
             <button type="button" className="ghost-btn" onClick={() => navigate('/login')}>Sign in</button>
+=======
+            <button type="button" className="ghost-btn" onClick={() => setTab('account')}>Sign in</button>
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
           )}
         </div>
       </header>
@@ -661,6 +737,7 @@ export default function App() {
           </div>
         )}
 
+<<<<<<< HEAD
         {liveIccMatch ? (
           <>
             <IccLiveCentre match={liveIccMatch} />
@@ -668,6 +745,8 @@ export default function App() {
           </>
         ) : null}
 
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
         {offline && (
           <div className="notice notice-warn" role="status">
             <span>You are offline. Showing the last saved scorecard.</span>
@@ -675,6 +754,7 @@ export default function App() {
           </div>
         )}
 
+<<<<<<< HEAD
         {!liveIccMatch && iccFeed.state === 'loading' && (
           <div className="loading" role="status">
             <span className="spinner" aria-hidden="true" />
@@ -690,6 +770,16 @@ export default function App() {
         )}
 
         {loadState === 'error' && !liveIccMatch && iccFeed.state !== 'loading' && (
+=======
+        {loadState === 'loading' && (
+          <div className="loading" role="status">
+            <span className="spinner" aria-hidden="true" />
+            Loading the live match…
+          </div>
+        )}
+
+        {loadState === 'error' && (
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
           <div className="error-card" role="alert">
             <h2>We could not load the match</h2>
             <p>{loadError}</p>
@@ -697,16 +787,26 @@ export default function App() {
           </div>
         )}
 
+<<<<<<< HEAD
         {loadState === 'ready' && !liveIccMatch && iccFeed.state !== 'loading' && (
           <>
             <IccWire feed={iccFeed} />
             <MatchCard match={match} score={score} battingTeam={battingTeam} bowlingTeam={bowlingTeam} conn={conn} online={!offline} chase={chase} resultText={resultText} />
+=======
+        {loadState === 'ready' && (
+          <>
+            <MatchCard match={match} score={score} battingTeam={battingTeam} bowlingTeam={bowlingTeam} conn={conn} online={!offline} />
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
             <Tabs active={tab} onChange={setTab} />
 
             <div className="content-grid">
               <section className="main-panel" id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={-1}>
                 {tab === 'live' && (
+<<<<<<< HEAD
                   <LivePanel recentBalls={recentBalls} totalBalls={balls.length} summary={latestSummary} chart={chartData} innings={score.innings} />
+=======
+                  <LivePanel recentBalls={recentBalls} totalBalls={balls.length} summary={latestSummary} />
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
                 )}
                 {tab === 'predict' && (
                   <PredictPanel
@@ -721,7 +821,11 @@ export default function App() {
                     error={predictError}
                     notice={predictNotice}
                     onSubmit={submitPrediction}
+<<<<<<< HEAD
                     onSignIn={() => navigate('/login')}
+=======
+                    onSignIn={() => setTab('account')}
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
                   />
                 )}
                 {tab === 'chat' && (
@@ -734,7 +838,11 @@ export default function App() {
                     busy={chatBusy}
                     error={chatError}
                     onSubmit={sendChat}
+<<<<<<< HEAD
                     onSignIn={() => navigate('/login')}
+=======
+                    onSignIn={() => setTab('account')}
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
                   />
                 )}
                 {tab === 'ask' && (
@@ -749,6 +857,7 @@ export default function App() {
                   />
                 )}
                 {tab === 'leaderboard' && <LeaderboardPanel leaderboard={leaderboard} user={user} />}
+<<<<<<< HEAD
                 {tab === 'account' && (user ? (
                   <AccountPanel user={user} onLogout={logout} />
                 ) : (
@@ -762,6 +871,21 @@ export default function App() {
                     <AuthPrompt text="Sign in or create an account to predict overs, join the fan chat and track your points." onClick={() => navigate('/login')} />
                   </>
                 ))}
+=======
+                {tab === 'account' && (
+                  <AccountPanel
+                    user={user}
+                    mode={authMode}
+                    setMode={(mode) => { setAuthMode(mode); setAuthError(''); }}
+                    form={authForm}
+                    setForm={setAuthForm}
+                    busy={authBusy}
+                    error={authError}
+                    onSubmit={submitAuth}
+                    onLogout={logout}
+                  />
+                )}
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
               </section>
 
               <aside className="side-panel" aria-label="Match information">
@@ -771,6 +895,7 @@ export default function App() {
                   <div className="stat-line"><span>Run rate</span><b>{score.runRate}</b></div>
                   <div className="stat-line"><span>Legal balls</span><b>{score.legalBalls}</b></div>
                   <div className="stat-line"><span>Batting</span><b>{battingTeam}</b></div>
+<<<<<<< HEAD
                   {chase && !resultText && (
                     <>
                       <div className="stat-line"><span>Target</span><b>{chase.target}</b></div>
@@ -779,6 +904,8 @@ export default function App() {
                     </>
                   )}
                   {resultText && <div className="stat-line"><span>Result</span><b>{resultText}</b></div>}
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
                 </div>
 
                 <div className="side-card">
@@ -818,17 +945,29 @@ export default function App() {
   );
 }
 
+<<<<<<< HEAD
 function MatchCard({ match, score, battingTeam, bowlingTeam, conn, online, chase, resultText }) {
   const isLive = (conn === 'live' || conn === 'polling') && online;
   const statusText = online
     ? isLive ? 'LIVE' : conn === 'connecting' ? 'CONNECTING…' : 'RECONNECTING…'
+=======
+function MatchCard({ match, score, battingTeam, bowlingTeam, conn, online }) {
+  const statusText = online
+    ? conn === 'live' ? 'LIVE' : conn === 'connecting' ? 'CONNECTING…' : 'RECONNECTING…'
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
     : 'OFFLINE';
   return (
     <section className="match-card" aria-label="Live scoreboard">
       <div className="match-meta">
+<<<<<<< HEAD
         <span className={`live-dot ${isLive ? '' : 'idle'}`} aria-hidden="true" />
         <span>INTERNATIONAL · DEMO MATCH</span>
         <span className="meta-right"><span className={`conn-chip ${isLive ? 'on' : ''}`}>{statusText}</span> · {inningsLabel(score.innings)}</span>
+=======
+        <span className={`live-dot ${conn === 'live' && online ? '' : 'idle'}`} aria-hidden="true" />
+        <span>INTERNATIONAL · DEMO MATCH</span>
+        <span className="meta-right"><span className={`conn-chip ${conn === 'live' && online ? 'on' : ''}`}>{statusText}</span> · {inningsLabel(score.innings)}</span>
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
       </div>
       <div className="teams">
         <div className="team">
@@ -844,6 +983,7 @@ function MatchCard({ match, score, battingTeam, bowlingTeam, conn, online, chase
           <div className="flag">{bowlingTeam.slice(0, 3).toUpperCase()}</div>
         </div>
       </div>
+<<<<<<< HEAD
       {resultText ? (
         <div className="result-banner" role="status"><b>RESULT</b><span>{resultText}</span></div>
       ) : chase ? (
@@ -852,6 +992,8 @@ function MatchCard({ match, score, battingTeam, bowlingTeam, conn, online, chase
           <span className="chase-sub">Target {chase.target} · RRR {chase.requiredRunRate ?? '—'}</span>
         </div>
       ) : null}
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
       <div className="match-bottom">
         <span>{match.title}</span>
         <span>Live demo · one ball every 2.5 seconds</span>
@@ -897,7 +1039,11 @@ function Tabs({ active, onChange }) {
   );
 }
 
+<<<<<<< HEAD
 function LivePanel({ recentBalls, totalBalls, summary, chart, innings }) {
+=======
+function LivePanel({ recentBalls, totalBalls, summary }) {
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
   return (
     <>
       {summary && (
@@ -913,8 +1059,11 @@ function LivePanel({ recentBalls, totalBalls, summary, chart, innings }) {
         </section>
       )}
 
+<<<<<<< HEAD
       <MatchCharts chart={chart} innings={innings} />
 
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
       <div className="section-heading">
         <div>
           <p className="eyebrow">THE ACTION</p>
@@ -950,6 +1099,7 @@ function LivePanel({ recentBalls, totalBalls, summary, chart, innings }) {
   );
 }
 
+<<<<<<< HEAD
 function MatchCharts({ chart, innings }) {
   const heading = (
     <div className="section-heading">
@@ -1029,6 +1179,8 @@ function MatchCharts({ chart, innings }) {
   );
 }
 
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 function PredictPanel({ user, score, nextOver, pick, setPick, myPickForNextOver, myPredictions, busy, error, notice, onSubmit, onSignIn }) {
   const myPicks = myPredictions.filter((item) => item.innings === score.innings).slice().reverse().slice(0, 8);
   return (
@@ -1207,6 +1359,7 @@ function LeaderboardPanel({ leaderboard, user }) {
   );
 }
 
+<<<<<<< HEAD
 function IccLiveCentre({ match }) {
   const teamA = match.team_a || {};
   const teamB = match.team_b || {};
@@ -1389,6 +1542,8 @@ function LoginPage({ user, mode, setMode, form, setForm, busy, error, onSubmit, 
   );
 }
 
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 function AccountPanel({ user, mode, setMode, form, setForm, busy, error, onSubmit, onLogout }) {
   if (user) {
     return (

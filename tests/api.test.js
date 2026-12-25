@@ -328,6 +328,7 @@ test('edge cases: wide runs do not count as batter runs, ball payload has matchI
   assert.equal(badSince.status, 200);
   assert.ok(Array.isArray(badSince.data.balls));
 });
+<<<<<<< HEAD
 
 test('chase engine: target, required rate, result and grounded AI answers', async () => {
   // Still in an odd innings: there is no target yet.
@@ -370,3 +371,5 @@ test('chase engine: target, required rate, result and grounded AI answers', asyn
   const won = await api(srv.base, '/api/matches/demo/ask', { method: 'POST', body: { question: 'Who won the match?' } });
   assert.match(won.data.answer, /Australia won by 10 wickets/);
 });
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e

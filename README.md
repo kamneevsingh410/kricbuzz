@@ -4,16 +4,25 @@ A full-stack, always-live cricket match centre: mobile-first React client, Expre
 
 ## What is inside
 
+<<<<<<< HEAD
 - **Live scoreboard** — runs, wickets, overs (legal balls only), run rate, current innings, batting side, chase target, required run rate and a result line when a match is decided.
 - **Chase and target engine** — innings are paired: odd innings sets a total, even innings chases it. The server stores one result per pair, broadcasts a `result` event, and the AI can answer target, runs needed, required rate, balls left and result questions.
 - **Match charts** — runs-per-over bars (with wicket markers) and a cumulative-runs worm, drawn as SVG from ball data already in the client.
+=======
+- **Live scoreboard** — runs, wickets, overs (legal balls only), run rate, current innings and batting side.
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 - **Ball-by-ball feed** — every delivery stored with a per-match sequence number; wides and no-balls do not count as legal balls.
 - **Realtime WebSocket hub** — every ball is fanned out to every connected fan; a reconnecting fan sends its last `seq` and gets every missed ball, in order, before live ones.
 - **Over predictions** — choose a runs bucket (`0-5`, `6-10`, `11+`) for the next over. Locked when the over starts, one pick per fan per over, 10 points exact / 3 points adjacent, live leaderboard.
 - **Fan chat** — realtime per match, 5 messages per 10 seconds, AI moderation blocks abuse with HTTP 422.
+<<<<<<< HEAD
 - **Own AI engine (Python)** — one line of commentary per ball, grounded "Ask the match" (including chase and result questions), chat moderation and an innings summary with 3 highlights when an innings ends.
 - **PWA + extras** — offline scorecard from a service worker + local snapshot, browser push notifications for wickets, optional Redis pub/sub for scaling the WebSocket hub across instances.
 - **Production basics** — request ids, security headers, structured access logs, `/api/status`, `/api/metrics`, and rate limits on login, signup and Ask.
+=======
+- **Own AI engine (Python)** — one line of commentary per ball, grounded "Ask the match", chat moderation and an innings summary with 3 highlights when an innings ends.
+- **PWA + extras** — offline scorecard from a service worker + local snapshot, browser push notifications for wickets, optional Redis pub/sub for scaling the WebSocket hub across instances.
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 
 ## Architecture
 
@@ -74,6 +83,7 @@ Then open http://127.0.0.1:3001. The server serves `dist/` when it exists.
 | `DB_PATH` | `data/krikbuzz.sqlite` | SQLite file path. |
 | `PYTHON_BIN` | auto-detect | Python interpreter for the AI engine. |
 | `SIM_INTERVAL_MS` | `2500` | Simulator tick. Default is under the 3-second limit. |
+<<<<<<< HEAD
 | `SIM_OVERS` | `6` | Overs per simulated innings (also stored as the demo match `max_overs` for target and result maths). The simulator then starts the next innings and loops forever. |
 | `LOGIN_RATE_LIMIT` | `10` | Login attempts per email per IP in 60 seconds. Extra attempts get `429` with `Retry-After`. |
 | `SIGNUP_RATE_LIMIT` | `20` | Signup attempts per IP in 10 minutes. |
@@ -81,6 +91,9 @@ Then open http://127.0.0.1:3001. The server serves `dist/` when it exists.
 | `TRUST_PROXY` | unset | Makes rate limits use the client IP from `X-Forwarded-For` when the app runs behind a reverse proxy. Accepts a hop count (for example `1`), an IP/CIDR list, or express keywords such as `loopback`. When unset, the header is ignored and the socket address is used, so a fan cannot spoof a new IP. |
 | `ICC_FEED_URL` | ESPN public cricket scorepanel | JSON feed for live ICC and world cricket matches. |
 | `ICC_CACHE_MS` | `30000` | In-memory cache time for the live cricket feed. |
+=======
+| `SIM_OVERS` | `6` | Overs per simulated innings. The simulator then starts the next innings and loops forever. |
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 | `DISABLE_SIMULATOR` | unset | Set to `1` to turn the demo simulator off (used by tests). |
 | `REDIS_URL` | unset | Enables Redis pub/sub fan-out across multiple WebSocket instances. |
 | `SERVE_STATIC` | unset | Set to `0` to never serve `dist/` from the API server. |
@@ -105,11 +118,16 @@ A fan token gets `403`; no token gets `401`.
 | `GET /api/health` | `{ "status": "ok" }` |
 | `POST /api/auth/signup` `{email,password,name}` | `201 {token, user}`; `400` invalid input; `403` admin email with a wrong password; `409` duplicate email. Password 8-200 characters. |
 | `POST /api/auth/login` `{email,password}` | `200 {token, user}`; `401` wrong credentials. |
+<<<<<<< HEAD
 | `GET /api/matches` | `{ matches: [{ id, title, team_a, team_b, status, max_overs, innings, score, chase, result }] }`. `chase` is `null` outside a second innings; otherwise it has `target`, `runsNeeded`, `ballsLeft`, `oversLeft`, `requiredRunRate`, `chasingTeam` and `defendingTeam`. `result` is `null` until a pair of innings is decided. The web client shows this server state directly and does not recompute targets or results. |
+=======
+| `GET /api/matches` | `{ matches: [{ id, title, team_a, team_b, status, innings, score }] }` |
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 | `GET /api/matches/:id/balls?since=<seq>` | `{ balls: [...] }` — every ball with `seq > since`, ascending. Each ball has `type: "ball"`, integer `seq`, score fields and `commentary`. |
 | `GET /api/matches/:id/leaderboard` | `{ leaderboard: [{ id, name, points, predictions, exact }] }` |
 | `GET /api/matches/:id/chat` | `{ messages: [...] }` last 50, oldest first. |
 | `POST /api/matches/:id/chat` `{text}` | Bearer required. `201 {message}`; `429` rate limit; `422` blocked by AI moderation; `400` bad length. |
+<<<<<<< HEAD
 | `POST /api/matches/:id/ask` `{question}` | `{ answer }` — grounded answer or a refusal. Covers score, players, target, runs needed, required rate, balls left and the result. Rate limited per IP (`429` + `Retry-After`). |
 | `POST /api/matches/:id/predictions` `{innings, over, bucket}` | Bearer required. Bucket `0-5`, `6-10` or `11+`; `over` is zero-based. `201 {ok:true, prediction}`; `409` locked / duplicate / wrong innings; `400` invalid input. |
 | `GET /api/matches/:id/predictions/me` | Bearer required. `{ predictions: [...] }` for the logged-in fan. |
@@ -118,6 +136,13 @@ A fan token gets `403`; no token gets `401`.
 | `GET /api/ai/status` | `{ engine: "krikbuzz-ai", ready, stats }` |
 | `GET /api/status` | Readiness: `{ status, uptimeSec, db, ai, simulator, realtime }`. |
 | `GET /api/metrics` | Simple operations metrics: request totals by status class, average latency, WebSocket clients and peak, AI stats and row counts. |
+=======
+| `POST /api/matches/:id/ask` `{question}` | `{ answer }` — grounded answer or a refusal. |
+| `POST /api/matches/:id/predictions` `{innings, over, bucket}` | Bearer required. Bucket `0-5`, `6-10` or `11+`; `over` is zero-based. `201 {ok:true, prediction}`; `409` locked / duplicate / wrong innings; `400` invalid input. |
+| `GET /api/matches/:id/predictions/me` | Bearer required. `{ predictions: [...] }` for the logged-in fan. |
+| `GET /api/matches/:id/summaries` | `{ summaries: [{ innings, team, summary, highlights }] }` |
+| `GET /api/ai/status` | `{ engine: "krikbuzz-ai", ready, stats }` |
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 | `POST /api/matches/:id/simulate` | Admin bearer only. `201 { ball, score }`. |
 | `GET /ws?matchId=<id>&since=<seq>` | WebSocket. Replays every stored ball with `seq > since` in order, then live events. |
 
@@ -130,6 +155,7 @@ All messages are JSON objects with a `type`:
 - `ready` — `{ type, matchId, seq }`, sent after replay finishes and the socket is live.
 - `chat` — `{ type, message }`.
 - `leaderboard` — `{ type, matchId, innings, over, results }` when an over is scored.
+<<<<<<< HEAD
 - `result` — `{ type, matchId, match_no, innings, winner, margin, result }`, sent once when a second innings reaches the target or finishes. `winner` is `null` for a tie.
 - `summary` — `{ type, innings, team, score, summary, highlights }` when an innings ends.
 
@@ -163,6 +189,10 @@ Serverless limits on Vercel:
 - In-memory rate limits apply per instance.
 - The demo simulator does not run in the serverless function. Live scores on the home page come from `/api/icc/matches`. For the full realtime demo with WebSockets, SQLite persistence and the Python AI engine, run the Node server (`npm start`).
 
+=======
+- `summary` — `{ type, innings, team, score, summary, highlights }` when an innings ends.
+
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 ## Own AI engine (Python)
 
 The engine is a child process of the Node server: `ai/krikbuzz_ai.py` reads newline-delimited JSON on stdin and writes JSON on stdout. Requests are matched by `id` and each task has a timeout. If Python is missing, busy or crashes, the Node bridge logs one warning, keeps serving with a small deterministic fallback, and restarts the engine with backoff. AI work never blocks the ball broadcast: the ball is published first, commentary is attached later.
@@ -185,7 +215,11 @@ tasks : moderate | commentary | ask | summary | ping
 2. `engine/answer.py` detects high-precision statistical cues with rules. When several cues match, the small Naive Bayes classifier `engine/intent.py` picks the intent.
 3. Handlers build the answer from the fact sheet only.
 4. **Numeric guardrail:** `text.is_grounded()` collects every number reachable in the fact sheet (including numeric strings such as overs `"5.5"`). If the answer contains a number that is not in the facts, the engine returns a refusal instead. This is tested directly and across every supported question.
+<<<<<<< HEAD
 5. Questions about the future, weather, toss, career records, other tournaments, opinions or unknown players return a refusal with no numbers: "I can't answer that from the recorded match data…". Target, runs needed, required rate, balls left and the current result are part of the fact sheet, so the AI answers them from data and refuses them outside a chase. "Who will win" stays a refusal because it asks for a prediction.
+=======
+5. Questions about the future, weather, toss, career records, other tournaments, opinions or unknown players return a refusal with no numbers: "I can't answer that from the recorded match data…"
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 6. Fact sheets use a lean ball projection without ids or timestamps, so the guardrail cannot be loosened by date digits.
 
 ### Moderation
@@ -226,16 +260,24 @@ npm test
 `node --test` runs:
 
 - `tests/ai.test.js` — runs the Python AI unit suite and the Node → Python bridge (moderation, commentary, ask, summary).
+<<<<<<< HEAD
 - `tests/api.test.js` — contract tests: health shape, auth/roles, admin-only simulate, ball sequencing and scorecard maths (wide not a legal ball), prediction locking/duplicates/scoring/leaderboard, chat rate limit (including concurrent requests) and moderation (422), grounded ask answers and refusals, commentary for every ball, chase target/required rate/result and grounded AI answers, plus edge cases (admin email squatting, runs off a wide, invalid JSON, invalid `since`).
 - `tests/realtime.test.js` — WebSocket replay order, live delivery under 1 second, reconnection with `since` receiving missed balls before live ones, 50 concurrent clients all receiving a ball within 1 second, unknown match close code `4404`, a bad `since` value falling back to `0`, the live simulator (ball every 3 seconds or faster, innings summary with 3 highlights, innings loop), and one `result` event when a chase reaches its target.
 - `tests/ops.test.js` — `/api/health` stays exact, `/api/status` and `/api/metrics` report live checks, request ids and security headers are set, and login, signup and Ask return `429` with `Retry-After` when their limits are reached.
+=======
+- `tests/api.test.js` — contract tests: health shape, auth/roles, admin-only simulate, ball sequencing and scorecard maths (wide not a legal ball), prediction locking/duplicates/scoring/leaderboard, chat rate limit (including concurrent requests) and moderation (422), grounded ask answers and refusals, commentary for every ball, plus edge cases (admin email squatting, runs off a wide, invalid JSON, invalid `since`).
+- `tests/realtime.test.js` — WebSocket replay order, live delivery under 1 second, reconnection with `since` receiving missed balls before live ones, 50 concurrent clients all receiving a ball within 1 second, unknown match close code `4404`, a bad `since` value falling back to `0`, and the live simulator (ball every 3 seconds or faster, innings summary with 3 highlights, innings loop).
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 
 Each test file starts its own server on a random port with a temporary database.
 
 ## Bonus features
 
+<<<<<<< HEAD
 - **Chase and target engine** with stored results, a `result` WebSocket event and grounded AI answers for target, required rate, balls left and result questions.
 - **Match charts** for runs per over and cumulative runs, built from the client's ball history.
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 - **G2 AI innings summary** with 3 grounded highlights, broadcast live and stored.
 - **G1 Redis pub/sub** for multi-instance WebSocket fan-out (optional).
 - **Wicket push notifications** in the browser (side panel toggle, Notification API).

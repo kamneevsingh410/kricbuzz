@@ -3,7 +3,10 @@
 Run from the project root:
     py -3 -m unittest discover -s ai -t ai -p "test_*.py"
 """
+<<<<<<< HEAD
 import copy
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
 import json
 import os
 import subprocess
@@ -135,8 +138,11 @@ class IntentClassifierTests(unittest.TestCase):
             "who has put up the most runs": "top_scorer",
             "who will win the match": "unknown",
             "how many extras have been bowled": "extras",
+<<<<<<< HEAD
             "what is the target": "target",
             "who won the match": "result",
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
         }
         for question, expected in cases.items():
             label, confidence = classifier.predict(question)
@@ -218,6 +224,7 @@ class AnswerTests(unittest.TestCase):
             self.assertNotEqual(answer, REFUSAL, question)
             self.assertTrue(is_grounded(answer, FACTS), f"ungrounded answer for {question!r}: {answer!r}")
 
+<<<<<<< HEAD
     def test_chase_target_questions(self):
         facts = copy.deepcopy(FACTS)
         facts["innings"] = 2
@@ -260,6 +267,8 @@ class AnswerTests(unittest.TestCase):
             self.assertIn("can't", answer, question)
             self.assertEqual(numbers_in(answer), [])
 
+=======
+>>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
     def test_guardrail_rejects_invented_number(self):
         self.assertFalse(is_grounded("India scored 99 runs.", FACTS))
         self.assertTrue(is_grounded("India are 52/2 after 5.5 overs.", FACTS))
