@@ -39,7 +39,6 @@ export function createEvents({ bus }) {
       });
     }
 
-<<<<<<< HEAD
     // A second innings (even number) can decide a result on any ball.
     if (Number(ball.innings) % 2 === 0) {
       try {
@@ -58,8 +57,6 @@ export function createEvents({ bus }) {
       } catch { /* the result is retried on the next ball and is also stored */ }
     }
 
-=======
->>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
     generateCommentary(ball, matchId);
     return created;
   }

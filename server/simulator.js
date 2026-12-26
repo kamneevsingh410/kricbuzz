@@ -44,19 +44,11 @@ export function startSimulator({ matchId = 'demo', events, intervalMs = 2500, ma
   function dbState(match) {
     const innings = store.getCurrentInnings(matchId);
     const score = store.computeScore(store.getInningsRows(matchId, innings));
-<<<<<<< HEAD
     return { innings, legal: score.legalBalls, wickets: score.wickets, runs: score.runs };
   }
 
   function freshState(innings) {
     return { innings, legal: 0, wickets: 0, runs: 0, striker: 0, nonStriker: 1, nextBatter: 2 };
-=======
-    return { innings, legal: score.legalBalls, wickets: score.wickets };
-  }
-
-  function freshState(innings) {
-    return { innings, legal: 0, wickets: 0, striker: 0, nonStriker: 1, nextBatter: 2 };
->>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
   }
 
   function deriveState(match, current) {
@@ -73,10 +65,7 @@ export function startSimulator({ matchId = 'demo', events, intervalMs = 2500, ma
       innings: current.innings,
       legal: current.legal,
       wickets: current.wickets,
-<<<<<<< HEAD
       runs: current.runs,
-=======
->>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
       striker,
       nonStriker,
       nextBatter: Math.min(nextBatter, bat.length),
@@ -92,18 +81,11 @@ export function startSimulator({ matchId = 'demo', events, intervalMs = 2500, ma
       && Number.isInteger(saved.striker)
       && Number.isInteger(saved.nonStriker)
       && Number.isInteger(saved.nextBatter);
-<<<<<<< HEAD
     return valid ? { ...saved, runs: current.runs } : deriveState(match, current);
   }
 
   function inningsOver(state, bat, target) {
     if (target !== null && target !== undefined && state.runs >= target) return true;
-=======
-    return valid ? saved : deriveState(match, current);
-  }
-
-  function inningsOver(state, bat) {
->>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
     return state.wickets >= bat.length - 1 || state.legal >= oversLimit * 6;
   }
 
@@ -114,14 +96,9 @@ export function startSimulator({ matchId = 'demo', events, intervalMs = 2500, ma
 
       let state = resolveState(match, dbState(match));
       let teams = teamsForInnings(match, state.innings);
-<<<<<<< HEAD
       const chase = store.computeChase(matchId, state.innings);
 
       if (inningsOver(state, teams.bat, chase?.target)) {
-=======
-
-      if (inningsOver(state, teams.bat)) {
->>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
         const finishedInnings = state.innings;
         // Innings summary is generated asynchronously and never blocks the next ball.
         if (!summariesInFlight.has(finishedInnings)) {

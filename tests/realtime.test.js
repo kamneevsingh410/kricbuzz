@@ -130,7 +130,6 @@ test('demo simulator: always live (ball every 3 seconds or faster), innings summ
     await simSrv.stop();
   }
 });
-<<<<<<< HEAD
 
 test('chase result: a result event is broadcast once when the second innings reaches the target', async () => {
   const before = await api(srv.base, '/api/matches/demo/balls?since=0');
@@ -151,5 +150,3 @@ test('chase result: a result event is broadcast once when the second innings rea
   assert.equal(results.length, 1, 'result is broadcast once per pair');
   client.close();
 });
-=======
->>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e

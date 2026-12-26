@@ -242,6 +242,18 @@ export function createApp({
     }
   }));
 
+  // Our own scorecard page reads batting, bowling and extras from the match summary.
+  app.get('/api/icc/matches/:id/scorecard', asyncRoute(async (req, res) => {
+    try {
+      const data = await icc.getScorecard(req.params.id);
+      res.json(data);
+    } catch (error) {
+      const status = error.status || 502;
+      console.error('[icc] scorecard request failed:', error.message);
+      res.status(status).json({ error: error.message || 'Scorecard is unavailable right now.' });
+    }
+  }));
+
   // ----------------------------------------------------------------- chat API
   const chatAttempts = new Map(); // userId -> [{ id, at }]
   let chatSlotId = 0;

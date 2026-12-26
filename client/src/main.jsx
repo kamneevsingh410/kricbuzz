@@ -12,7 +12,6 @@ createRoot(document.getElementById('root')).render(
 // Offline app shell for the scorecard (production build only).
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-<<<<<<< HEAD
     const hadController = !!navigator.serviceWorker.controller;
     let refreshing = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -25,8 +24,5 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
       .register('/sw.js', { updateViaCache: 'none' })
       .then((registration) => registration.update().catch(() => {}))
       .catch(() => { /* PWA support is optional */ });
-=======
-    navigator.serviceWorker.register('/sw.js').catch(() => { /* PWA support is optional */ });
->>>>>>> ea34304d5e1c06960e641133cc5ef4ebf65c292e
   });
 }

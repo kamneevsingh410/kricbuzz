@@ -87,7 +87,7 @@ after(async () => {
 test('icc wire: live matches are normalized, sorted and cached', async () => {
   const first = await api(srv.base, '/api/icc/matches');
   assert.equal(first.status, 200);
-  assert.match(first.data.source_url, /icc-cricket\.com\/fixtures-results/);
+  assert.equal(first.data.source_url, undefined);
   assert.equal(first.data.stale, false);
   assert.ok(Date.parse(first.data.updated_at) > 0);
   assert.equal(first.data.matches.length, 3);
@@ -101,7 +101,7 @@ test('icc wire: live matches are normalized, sorted and cached', async () => {
   assert.equal(live.team_a.score, '425/9 d');
   assert.equal(live.team_b.name, 'Australia');
   assert.equal(live.venue, 'SuperSport Park, Centurion');
-  assert.equal(live.url, 'https://www.espn.in/cricket/series/8048/game/1001');
+  assert.equal(live.url, undefined);
   assert.equal(upcoming.status, 'upcoming');
   assert.equal(completed.status, 'completed');
   assert.equal(feedHits, 1);
@@ -167,6 +167,160 @@ test('icc wire: live matches include innings, officials and leaders from the mat
     assert.equal('_leagueId' in live, false);
   } finally {
     await enriched.stop();
+    await new Promise((resolve) => summaryServer.close(resolve));
+  }
+});
+
+test('icc wire: scorecard endpoint builds batting, bowling and extras from the match summary', async () => {
+  const scorecardPayload = {
+    header: {
+      competitions: [
+        {
+          competitors: [
+            {
+              team: { id: 'sa', abbreviation: 'SA', shortDisplayName: 'SA', displayName: 'South Africa' },
+              linescores: [
+                {
+                  period: 1, runs: 425, wickets: 9, overs: 120, isBatting: true, description: 'complete',
+                  statistics: { categories: [{ stats: [
+                    { name: 'extras', displayValue: '10' }, { name: 'byes', displayValue: '2' }, { name: 'legbyes', displayValue: '3' },
+                    { name: 'wides', displayValue: '4' }, { name: 'noballs', displayValue: '1' },
+                  ] }] },
+                },
+              ],
+            },
+            {
+              team: { id: 'aus', abbreviation: 'AUS', shortDisplayName: 'AUS', displayName: 'Australia' },
+              linescores: [
+                {
+                  period: 2, runs: 69, wickets: 6, overs: 33, isBatting: true, description: 'live',
+                  statistics: { categories: [{ stats: [{ name: 'extras', displayValue: '5' }] }] },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    rosters: [
+      {
+        team: { id: 'sa', abbreviation: 'SA', shortDisplayName: 'SA', displayName: 'South Africa' },
+        roster: [
+          {
+            athlete: { displayName: 'Batter One' },
+            linescores: [{
+              period: 1,
+              statistics: {
+                categories: [{ stats: [
+                  { name: 'batted', displayValue: '1' }, { name: 'battingPosition', displayValue: '1' }, { name: 'inningsNumber', displayValue: '1' },
+                  { name: 'runs', displayValue: '120' }, { name: 'ballsFaced', displayValue: '100' }, { name: 'fours', displayValue: '10' },
+                  { name: 'sixes', displayValue: '3' }, { name: 'strikeRate', displayValue: '120.00' }, { name: 'outs', displayValue: '1' },
+                ] }],
+                batting: { outDetails: { shortText: 'c Keeper b Bowler One' } },
+              },
+            }],
+          },
+          {
+            athlete: { displayName: 'Batter Three' },
+            linescores: [{
+              period: 1,
+              statistics: {
+                categories: [{ stats: [
+                  { name: 'batted', displayValue: '0' }, { name: 'inningsNumber', displayValue: '1' }, { name: 'runs', displayValue: '0' },
+                  { name: 'ballsFaced', displayValue: '0' },
+                ] }],
+              },
+            }],
+          },
+        ],
+      },
+      {
+        team: { id: 'aus', abbreviation: 'AUS', shortDisplayName: 'AUS', displayName: 'Australia' },
+        roster: [
+          {
+            athlete: { displayName: 'Bowler One' },
+            linescores: [{
+              period: 1,
+              statistics: {
+                categories: [{ stats: [
+                  { name: 'bowlingPosition', displayValue: '1' }, { name: 'inningsBowled', displayValue: '1' }, { name: 'inningsNumber', displayValue: '1' },
+                  { name: 'overs', displayValue: '30' }, { name: 'maidens', displayValue: '2' }, { name: 'conceded', displayValue: '100' },
+                  { name: 'wickets', displayValue: '4' }, { name: 'economyRate', displayValue: '3.33' },
+                ] }],
+              },
+            }],
+          },
+          {
+            athlete: { displayName: 'Batter Two' },
+            linescores: [{
+              period: 2,
+              statistics: {
+                categories: [{ stats: [
+                  { name: 'batted', displayValue: '1' }, { name: 'battingPosition', displayValue: '2' }, { name: 'inningsNumber', displayValue: '2' },
+                  { name: 'runs', displayValue: '40' }, { name: 'ballsFaced', displayValue: '50' }, { name: 'fours', displayValue: '4' },
+                  { name: 'sixes', displayValue: '1' }, { name: 'strikeRate', displayValue: '80.00' }, { name: 'outs', displayValue: '0' },
+                ] }],
+              },
+            }],
+          },
+        ],
+      },
+    ],
+  };
+  let summaryHits = 0;
+  const summaryServer = createServer((req, res) => {
+    summaryHits += 1;
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(scorecardPayload));
+  });
+  await new Promise((resolve) => summaryServer.listen(0, '127.0.0.1', resolve));
+  const summaryBase = `http://127.0.0.1:${summaryServer.address().port}/cricket`;
+  const scoreSrv = await startServer({
+    ICC_FEED_URL: feedUrl,
+    ICC_SUMMARY_BASE: summaryBase,
+    ICC_ENRICH_LIVE: '0',
+    ICC_CACHE_MS: '60000',
+  });
+  try {
+    const feedRes = await api(scoreSrv.base, '/api/icc/matches');
+    assert.equal(feedRes.status, 200);
+    assert.equal(feedRes.data.matches[0].url, undefined);
+    assert.equal(feedRes.data.source_url, undefined);
+
+    const res = await api(scoreSrv.base, '/api/icc/matches/icc-1001/scorecard');
+    assert.equal(res.status, 200);
+    assert.equal(res.data.match.id, 'icc-1001');
+    assert.equal(res.data.innings.length, 2);
+
+    const [first, second] = res.data.innings;
+    assert.equal(first.team, 'South Africa');
+    assert.equal(first.score, '425/9');
+    assert.equal(first.overs, '120');
+    assert.equal(first.run_rate, '3.54');
+    assert.equal(first.extras.total, 10);
+    assert.equal(first.extras.legbyes, 3);
+    assert.equal(first.batting.length, 1);
+    assert.equal(first.batting[0].name, 'Batter One');
+    assert.equal(first.batting[0].runs, 120);
+    assert.equal(first.batting[0].strike_rate, '120.00');
+    assert.equal(first.batting[0].dismissal, 'c Keeper b Bowler One');
+    assert.deepEqual(first.did_not_bat, ['Batter Three']);
+    assert.equal(first.bowling.length, 1);
+    assert.equal(first.bowling[0].name, 'Bowler One');
+    assert.equal(first.bowling[0].wickets, 4);
+    assert.equal(first.bowling[0].economy, '3.33');
+    assert.equal(first.bowling_team, 'Australia');
+
+    assert.equal(second.team, 'Australia');
+    assert.equal(second.score, '69/6');
+    assert.equal(second.batting[0].name, 'Batter Two');
+    assert.equal(second.batting[0].dismissal, 'not out');
+    assert.ok(summaryHits >= 1);
+
+    const missing = await api(scoreSrv.base, '/api/icc/matches/icc-9999/scorecard');
+    assert.equal(missing.status, 404);
+  } finally {
+    await scoreSrv.stop();
     await new Promise((resolve) => summaryServer.close(resolve));
   }
 });
