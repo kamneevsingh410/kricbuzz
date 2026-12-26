@@ -118,6 +118,52 @@ function currentPath() {
   return window.location.pathname.replace(/\/+$/, '') || '/';
 }
 
+function winPercent(probability) {
+  const scaled = Number.isFinite(probability) ? probability * 100 : 50;
+  return Math.max(5, Math.min(95, Math.round(scaled)));
+}
+
+function sigmoid(value) {
+  return 1 / (1 + Math.exp(-value));
+}
+
+// Pick the live match with the most useful analysis: a limited-overs chase first.
+function liveMatchScore(match) {
+  const analysis = match?.analysis || null;
+  if (!analysis) return 0;
+  let score = 0;
+  const chase = Number(analysis.target) > 0 && Number(analysis.runs_needed) > 0;
+  if (chase && analysis.required_run_rate !== null && analysis.required_run_rate !== undefined) score += 100;
+  else if (analysis.projected_score !== null && analysis.projected_score !== undefined) score += 60;
+  if (analysis.win) score += 20;
+  if (analysis.overs_limit) score += 10;
+  if (Array.isArray(analysis.deliveries) && analysis.deliveries.length) score += 5;
+  return score;
+}
+
+function pickFeaturedLiveMatch(matches) {
+  const live = (matches || []).filter((item) => item?.status === 'live');
+  if (!live.length) return null;
+  return live.reduce((best, item) => (liveMatchScore(item) > liveMatchScore(best) ? item : best), live[0]);
+}
+
+// Guide estimate from the recorded score only. Demo and live matches share the same idea.
+function demoAnalysis(score, chase, maxOvers) {
+  const runRate = Number(score.runRate) || 0;
+  const projected = score.legalBalls > 0 && maxOvers > 0 ? Math.round(runRate * maxOvers) : null;
+  let win = null;
+  if (chase && chase.ballsLeft > 0 && chase.requiredRunRate !== null && chase.requiredRunRate !== undefined) {
+    const wicketsLeft = Math.max(0, 10 - score.wickets);
+    const batting = winPercent(sigmoid((runRate - Number(chase.requiredRunRate)) * 0.45 + (wicketsLeft - 5) * 0.09));
+    win = { batting, bowling: 100 - batting };
+  } else if (projected !== null) {
+    const par = maxOvers >= 45 ? 280 : maxOvers >= 18 ? 160 : maxOvers >= 8 ? 95 : 60;
+    const batting = winPercent(sigmoid((projected - par) / 22));
+    win = { batting, bowling: 100 - batting };
+  }
+  return { projected, win };
+}
+
 export default function App() {
   const [user, setUser] = useState(getStoredUser);
   const [path, setPath] = useState(currentPath);
@@ -182,7 +228,7 @@ export default function App() {
   const battingTeam = score.innings % 2 === 1 ? match.team_a : match.team_b;
   const bowlingTeam = score.innings % 2 === 1 ? match.team_b : match.team_a;
   const nextOver = Math.ceil(score.legalBalls / 6);
-  const liveIccMatch = iccFeed.matches.find((item) => item.status === 'live') || null;
+  const liveIccMatch = useMemo(() => pickFeaturedLiveMatch(iccFeed.matches), [iccFeed.matches]);
   const latestSummary = summaries.length ? summaries[summaries.length - 1] : null;
   const myPickForNextOver = myPredictions.find((item) => item.innings === score.innings && item.over_no === nextOver);
   const recentBalls = useMemo(() => [...balls].reverse(), [balls]);
@@ -191,6 +237,7 @@ export default function App() {
   const chase = match.chase || null;
   const resultText = match.result?.result || '';
   const chartData = useMemo(() => buildInningsChart(balls, score.innings, matchMaxOvers), [balls, score.innings, matchMaxOvers]);
+  const demoStats = useMemo(() => demoAnalysis(score, chase, matchMaxOvers), [score, chase, matchMaxOvers]);
 
   const loadAll = useCallback(async () => {
     setLoadState('loading');
@@ -271,8 +318,15 @@ export default function App() {
 
   useEffect(() => {
     loadIcc();
-    const timer = setInterval(loadIcc, 30000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') loadIcc();
+    }, 8000);
+    const onVisible = () => { if (document.visibilityState === 'visible') loadIcc(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [loadIcc]);
 
   const loadScorecard = useCallback(async (matchId, { silent = false, title = '' } = {}) => {
@@ -302,7 +356,7 @@ export default function App() {
 
   useEffect(() => {
     if (!scorecard || scorecard.state !== 'ready' || scorecard.data?.match?.status !== 'live') return undefined;
-    const timer = setInterval(() => loadScorecard(scorecard.matchId, { silent: true, title: scorecard.title }), 15000);
+    const timer = setInterval(() => loadScorecard(scorecard.matchId, { silent: true, title: scorecard.title }), 8000);
     return () => clearInterval(timer);
   }, [scorecard?.matchId, scorecard?.state, scorecard?.data?.match?.status, scorecard?.title, loadScorecard]);
 
@@ -728,9 +782,18 @@ export default function App() {
           </div>
         )}
 
-        {loadState === 'ready' && !liveIccMatch && iccFeed.state !== 'loading' && (
+        {loadState === 'ready' && (liveIccMatch || iccFeed.state !== 'loading') && (
           <>
-            <IccWire feed={iccFeed} onScorecard={openScorecard} />
+            {!liveIccMatch && <IccWire feed={iccFeed} onScorecard={openScorecard} />}
+            {liveIccMatch && (
+              <div className="section-heading fan-zone-head">
+                <div>
+                  <p className="eyebrow">DEMO MATCH · FAN ZONE</p>
+                  <h2>Predict, chat and ask</h2>
+                </div>
+                <span className="subtle">The live ICC score stays above. These fan features run on the demo match.</span>
+              </div>
+            )}
             <MatchCard match={match} score={score} battingTeam={battingTeam} bowlingTeam={bowlingTeam} conn={conn} online={!offline} chase={chase} resultText={resultText} />
             <Tabs active={tab} onChange={setTab} />
 
@@ -810,6 +873,20 @@ export default function App() {
                     </>
                   )}
                   {resultText && <div className="stat-line"><span>Result</span><b>{resultText}</b></div>}
+                  {!resultText && demoStats.projected !== null && (
+                    <div className="stat-line"><span>Expected score</span><b>{demoStats.projected}</b></div>
+                  )}
+                  {!resultText && demoStats.win && (
+                    <div className="win-line">
+                      <div className="stat-line">
+                        <span>Win estimate</span>
+                        <b>{battingTeam} {demoStats.win.batting}% · {bowlingTeam} {demoStats.win.bowling}%</b>
+                      </div>
+                      <div className="win-bar" role="img" aria-label={`Win estimate: ${battingTeam} ${demoStats.win.batting} percent, ${bowlingTeam} ${demoStats.win.bowling} percent`}>
+                        <i style={{ width: `${demoStats.win.batting}%` }} />
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="side-card">
@@ -1252,6 +1329,7 @@ function IccLiveCentre({ match, onScorecard }) {
   const innings = Array.isArray(match.innings) ? match.innings : [];
   const officials = Array.isArray(match.officials) ? match.officials : [];
   const leaders = Array.isArray(match.leaders) ? match.leaders : [];
+  const analysis = match.analysis || null;
   const start = match.start_time
     ? new Date(match.start_time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
     : '';
@@ -1276,6 +1354,7 @@ function IccLiveCentre({ match, onScorecard }) {
       </div>
       <div className="icc-live-status" role="status">{match.status_text || match.note || 'Match in progress'}</div>
       {match.note && match.note !== match.status_text && <p className="icc-live-note">{match.note}</p>}
+      <LiveAnalysis analysis={analysis} />
       <dl className="icc-facts">
         {match.series && <div><dt>Series</dt><dd>{match.series}</dd></div>}
         {match.format && <div><dt>Format</dt><dd>{match.format}</dd></div>}
@@ -1314,10 +1393,193 @@ function IccLiveCentre({ match, onScorecard }) {
         <p className="icc-officials">Officials: {officials.map((official) => `${official.name} (${official.role})`).join(', ')}</p>
       )}
       <div className="icc-live-foot">
-        <span className="subtle">Live ICC match data is shown first. The demo match returns when no ICC match is live.</span>
         <button type="button" className="scorecard-btn" onClick={() => onScorecard(match)}>View scorecard</button>
       </div>
     </section>
+  );
+}
+
+function LiveAnalysis({ analysis }) {
+  if (!analysis) return null;
+  const win = analysis.win;
+  const bowlers = [
+    analysis.current_bowler ? { ...analysis.current_bowler, label: 'Current bowler' } : null,
+    analysis.other_bowler ? { ...analysis.other_bowler, label: 'Other bowler' } : null,
+  ].filter(Boolean);
+  const batters = [
+    analysis.current_batter ? { ...analysis.current_batter, label: 'On strike' } : null,
+    analysis.other_batter ? { ...analysis.other_batter, label: 'At the other end' } : null,
+  ].filter(Boolean);
+  const showChase = analysis.runs_needed !== null && analysis.runs_needed !== undefined;
+  const deliveries = Array.isArray(analysis.deliveries) ? analysis.deliveries : [];
+  return (
+    <div className="live-analysis">
+      <div className="analysis-grid">
+        <div className="stat-tile">
+          <span>Current run rate</span>
+          <b>{analysis.run_rate ?? '—'}</b>
+        </div>
+        <div className="stat-tile">
+          <span>Required run rate</span>
+          <b>{analysis.required_run_rate ?? '—'}</b>
+          {analysis.required_run_rate === null || analysis.required_run_rate === undefined ? <small>Shown when a team chases</small> : null}
+        </div>
+        <div className="stat-tile">
+          <span>Expected score</span>
+          <b>{analysis.projected_score ?? '—'}</b>
+          {analysis.projected_score === null || analysis.projected_score === undefined
+            ? <small>Needs an overs limit</small>
+            : <small>at current run rate</small>}
+        </div>
+        <div className="stat-tile win-tile">
+          <span>Win estimate</span>
+          {win ? (
+            <>
+              <b>{analysis.batting_team} {win.batting}% · {analysis.bowling_team} {win.bowling}%</b>
+              <div className="win-bar" role="img" aria-label={`Win estimate: ${analysis.batting_team} ${win.batting} percent, ${analysis.bowling_team} ${win.bowling} percent`}>
+                <i style={{ width: `${win.batting}%` }} />
+              </div>
+            </>
+          ) : (
+            <>
+              <b>—</b>
+              <small>Not available for this match state</small>
+            </>
+          )}
+        </div>
+      </div>
+      {showChase && (
+        <p className="analysis-line">
+          <b>{analysis.batting_team}</b> need <b>{analysis.runs_needed}</b> runs
+          {analysis.balls_left !== null && analysis.balls_left !== undefined ? <> from <b>{analysis.balls_left}</b> balls</> : null}
+          {' '}to reach <b>{analysis.target}</b>.
+        </p>
+      )}
+      {bowlers.length > 0 && (
+        <div className="icc-live-block">
+          <h3>Bowlers</h3>
+          <div className="bowler-grid">
+            {bowlers.map((bowler, index) => (
+              <div className="bowler-card" key={`${bowler.name}-${index}`}>
+                <span>{bowler.label}</span>
+                <b>{bowler.name}</b>
+                {bowler.style && <small>{bowler.style}</small>}
+                <p>{bowler.wickets}/{bowler.runs} in {bowler.overs} overs{bowler.economy !== null && bowler.economy !== undefined ? ` · economy ${bowler.economy}` : ''}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {batters.length > 0 && (
+        <div className="icc-live-block">
+          <h3>Batters</h3>
+          <div className="bowler-grid">
+            {batters.map((batter, index) => (
+              <div className="bowler-card" key={`${batter.name}-${index}`}>
+                <span>{batter.label}</span>
+                <b>{batter.name}</b>
+                <p>{batter.runs} runs off {batter.balls} balls · {batter.fours} fours, {batter.sixes} sixes</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {deliveries.length > 0 && (
+        <div className="icc-live-block">
+          <h3>Ball-by-ball</h3>
+          <div className="feed icc-timeline">
+            {deliveries.map((ball, index) => (
+              <article className="ball-row" key={`${ball.over}-${index}`}>
+                <div className={`ball-badge ${ball.wicket ? 'wicket' : ball.boundary ? 'boundary' : ''}`} aria-hidden="true">{ball.badge}</div>
+                <div className="ball-detail">
+                  <strong>
+                    {ball.over || '—'}
+                    {ball.bowler || ball.batter ? <span> · {ball.bowler}{ball.batter ? ` to ${ball.batter}` : ''}</span> : null}
+                  </strong>
+                  <p>
+                    {ball.wicket && <span className="sr-only">Wicket. </span>}
+                    {ball.text || ball.short_text || 'No commentary yet.'}
+                  </p>
+                  {(ball.short_text || ball.score) && (
+                    <small className="ball-sub">{[ball.short_text, ball.score].filter(Boolean).join(' · ')}</small>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+          <p className="analysis-note">Latest deliveries from the live match feed, newest first.</p>
+        </div>
+      )}
+      <LiveCharts analysis={analysis} />
+      <p className="analysis-note">Run rates, expected score and win estimate use the recorded score only. They are a guide, not a prediction.</p>
+    </div>
+  );
+}
+
+function LiveCharts({ analysis }) {
+  const overs = Array.isArray(analysis.recent_overs) ? analysis.recent_overs : [];
+  const hasProjected = analysis.projected_score !== null && analysis.projected_score !== undefined;
+  if (!overs.length && !hasProjected) return null;
+  const bars = [
+    { label: 'Current', value: analysis.runs, kind: 'current' },
+    hasProjected ? { label: 'Expected', value: analysis.projected_score, kind: 'expected' } : null,
+    analysis.target ? { label: 'Target', value: analysis.target, kind: 'target' } : null,
+  ].filter(Boolean);
+  const maxBar = Math.max(1, ...bars.map((item) => Number(item.value) || 0));
+  const barW = 360; const barH = 138; const left = 12; const right = 12; const top = 22; const base = 114;
+  const plotW = barW - left - right; const plotH = base - top;
+  const slotW = plotW / Math.max(1, overs.length);
+  const rectW = Math.max(8, Math.min(28, slotW * 0.55));
+  const maxRuns = Math.max(1, ...overs.map((slot) => slot.runs));
+  return (
+    <div className="live-charts">
+      <div className="section-heading">
+        <div>
+          <p className="eyebrow">MOMENTUM</p>
+          <h3>Match charts</h3>
+        </div>
+      </div>
+      <div className="charts-grid">
+        {overs.length > 0 && (
+          <figure className="chart-card">
+            <figcaption><b>Runs per over</b><span className="subtle">recent overs</span></figcaption>
+            <svg viewBox={`0 0 ${barW} ${barH}`} role="img" aria-label={`Runs per over for the recent overs of ${analysis.batting_team}`}>
+              <title>Runs per over</title>
+              <line x1={left} y1={base} x2={barW - right} y2={base} stroke="var(--line-strong)" strokeWidth="1" />
+              {overs.map((slot, index) => {
+                const x = left + index * slotW + (slotW - rectW) / 2;
+                const h = slot.runs ? Math.max(3, (slot.runs / maxRuns) * plotH) : 0;
+                const y = base - h;
+                return (
+                  <g key={slot.over}>
+                    {h > 0 && <rect x={x} y={y} width={rectW} height={h} rx="3" fill={slot.wickets ? '#ef6a7a' : 'var(--chart-bar)'} opacity="0.9" />}
+                    {slot.wickets > 0 && <circle cx={x + rectW / 2} cy={Math.max(top - 8, y - 8)} r="3" fill="var(--danger)" />}
+                    {slot.runs > 0 && <text x={x + rectW / 2} y={Math.max(12, y - 5)} textAnchor="middle" className="chart-value">{slot.runs}</text>}
+                    <text x={left + index * slotW + slotW / 2} y={base + 16} textAnchor="middle" className="chart-label">{slot.over + 1}</text>
+                  </g>
+                );
+              })}
+            </svg>
+          </figure>
+        )}
+        {bars.length > 1 && (
+          <figure className="chart-card">
+            <figcaption><b>Score projection</b><span className="subtle">at current run rate</span></figcaption>
+            <div className="projection-bars">
+              {bars.map((item) => (
+                <div className="projection-row" key={item.kind}>
+                  <span>{item.label}</span>
+                  <div className="projection-track">
+                    <i className={`projection-fill ${item.kind}`} style={{ width: `${Math.round(((Number(item.value) || 0) / maxBar) * 100)}%` }} />
+                  </div>
+                  <b>{item.value}</b>
+                </div>
+              ))}
+            </div>
+          </figure>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -1395,7 +1657,6 @@ function ScorecardInnings({ innings }) {
               <thead>
                 <tr>
                   <th scope="col">Batter</th>
-                  <th scope="col">How out</th>
                   <th scope="col" className="num">R</th>
                   <th scope="col" className="num">B</th>
                   <th scope="col" className="num">4s</th>
@@ -1406,8 +1667,7 @@ function ScorecardInnings({ innings }) {
               <tbody>
                 {batting.map((row, index) => (
                   <tr key={`${row.name}-${index}`}>
-                    <th scope="row">{row.name}</th>
-                    <td className="how-out">{row.dismissal || '—'}</td>
+                    <th scope="row">{row.name}<small>{row.dismissal || '—'}</small></th>
                     <td className="num"><b>{row.runs}</b></td>
                     <td className="num">{row.balls}</td>
                     <td className="num">{row.fours}</td>
@@ -1519,17 +1779,6 @@ function IccScorecardModal({ scorecard, onClose, onRetry }) {
 
         {scorecard.state === 'ready' && match && (
           <>
-            <div className="scorecard-summary">
-              <div>
-                <span>{match.team_a?.name || 'Team A'}</span>
-                <strong>{match.team_a?.score || '—'}</strong>
-              </div>
-              <div className="scorecard-summary-mid" aria-hidden="true">vs</div>
-              <div className="right">
-                <span>{match.team_b?.name || 'Team B'}</span>
-                <strong>{match.team_b?.score || '—'}</strong>
-              </div>
-            </div>
             {(match.status_text || match.note) && (
               <div className="icc-live-status">{match.status_text || match.note}</div>
             )}
@@ -1538,7 +1787,6 @@ function IccScorecardModal({ scorecard, onClose, onRetry }) {
             ) : (
               <div className="empty small">The scorecard is not available for this match yet. It appears when play starts.</div>
             )}
-            <p className="scorecard-foot">Built by Krikbuzz Live from live match data. You stay on this page.</p>
           </>
         )}
       </div>

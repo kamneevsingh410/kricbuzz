@@ -8,8 +8,10 @@
 const FEED_URL = process.env.ICC_FEED_URL || 'https://site.web.api.espn.com/apis/site/v2/sports/cricket/scorepanel';
 const SUMMARY_BASE = (process.env.ICC_SUMMARY_BASE || 'https://site.api.espn.com/apis/site/v2/sports/cricket').replace(/\/+$/, '');
 const ENRICH_LIVE = process.env.ICC_ENRICH_LIVE !== '0';
-const CACHE_MS = Math.max(1000, Number(process.env.ICC_CACHE_MS) || 30000);
-const SUMMARY_CACHE_MS = Math.max(1000, Number(process.env.ICC_SUMMARY_CACHE_MS) || 10000);
+// ESPN serves the scorepanel with Cache-Control max-age=3 and summaries with max-age=9.
+// A 5 second cache keeps live scores fresh without hitting the feed on every request.
+const CACHE_MS = Math.max(1000, Number(process.env.ICC_CACHE_MS) || 5000);
+const SUMMARY_CACHE_MS = Math.max(1000, Number(process.env.ICC_SUMMARY_CACHE_MS) || 5000);
 const MAX_MATCHES = 12;
 const FETCH_TIMEOUT_MS = 8000;
 const SUMMARY_TIMEOUT_MS = 6000;
@@ -64,6 +66,7 @@ function normalizeEvent(event, league) {
     innings: [],
     officials: [],
     leaders: [],
+    analysis: null,
     _eventId: String(event.id),
     _leagueId: String(league?.id || event.season?.type || ''),
   };
@@ -173,7 +176,210 @@ function hasBowlingStats(stats) {
     || Object.prototype.hasOwnProperty.call(stats, 'economyRate');
 }
 
-function summaryDetails(payload) {
+function clampPercent(value) {
+  if (!Number.isFinite(value)) return null;
+  return Math.max(5, Math.min(95, Math.round(value)));
+}
+
+function sigmoid(value) {
+  return 1 / (1 + Math.exp(-value));
+}
+
+function parScore(oversLimit) {
+  if (oversLimit >= 45) return 280;
+  if (oversLimit >= 18) return 160;
+  if (oversLimit >= 8) return 95;
+  return 60;
+}
+
+function playerStyle(rosters, name, type) {
+  for (const group of rosters) {
+    for (const player of Array.isArray(group?.roster) ? group.roster : []) {
+      if (playerName(player) !== name) continue;
+      const styles = Array.isArray(player?.athlete?.style) ? player.athlete.style : [];
+      const style = styles.find((item) => String(item?.type || '').toLowerCase() === type);
+      return style?.description || '';
+    }
+  }
+  return '';
+}
+
+function plainText(value) {
+  return String(value || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function deliveryOf(item) {
+  const over = item?.over || {};
+  const overLabel = over.overs !== undefined && over.overs !== null && over.overs !== ''
+    ? String(over.overs)
+    : (over.number ? `${Math.max(0, Number(over.number) - 1)}.${Number(over.ball) || 0}` : '');
+  const runs = Number(item?.scoreValue) || 0;
+  const wicket = item?.dismissal?.dismissal === true;
+  const boundary = !!item?.boundary || runs === 4 || runs === 6;
+  const shortText = plainText(item?.shortText);
+  const extra = /wide/i.test(shortText) ? 'wd' : /no\s*ball/i.test(shortText) ? 'nb' : '';
+  let badge;
+  if (wicket) badge = 'W';
+  else if (extra) badge = `${extra}${runs && runs !== 1 ? `+${runs}` : ''}`;
+  else badge = String(runs);
+  return {
+    over: overLabel,
+    runs,
+    wicket,
+    boundary,
+    badge,
+    batter: item?.batsman?.athlete?.displayName || '',
+    bowler: item?.bowler?.athlete?.displayName || '',
+    short_text: shortText,
+    text: plainText(item?.text) || shortText,
+    score: item?.homeScore || '',
+  };
+}
+
+function recentOversFromCommentary(payload) {
+  const competition = payload?.header?.competitions?.[0] || {};
+  const map = competition.commentaries;
+  if (!map || typeof map !== 'object') return { overs: [], latest: null };
+  const list = Object.values(map)
+    .filter(Boolean)
+    .sort((a, b) => (Number(a.sortOrder) || Number(a.sequence) || 0) - (Number(b.sortOrder) || Number(b.sequence) || 0));
+  const byOver = new Map();
+  for (const item of list) {
+    const number = Number(item?.over?.number);
+    if (!Number.isInteger(number) || number < 1) continue;
+    const runs = Number(item?.over?.runs) || 0;
+    const wickets = Number(item?.over?.wickets) || 0;
+    const current = byOver.get(number) || { over: number - 1, runs: 0, wickets: 0 };
+    current.runs = Math.max(current.runs, runs);
+    current.wickets = Math.max(current.wickets, wickets);
+    byOver.set(number, current);
+  }
+  const overs = [...byOver.values()].sort((a, b) => a.over - b.over).slice(-12);
+  const deliveries = list.slice(-12).reverse().map(deliveryOf);
+  const fromEnd = [...list].reverse();
+  const find = (key) => fromEnd.find((item) => item?.[key])?.[key] || null;
+  return {
+    overs,
+    deliveries,
+    batsman: find('batsman'),
+    otherBatsman: find('otherBatsman'),
+    bowler: find('bowler'),
+    otherBowler: find('otherBowler'),
+  };
+}
+
+function batterFromCommentary(player) {
+  if (!player) return null;
+  const name = player?.athlete?.displayName || player?.athlete?.name || '';
+  if (!name) return null;
+  return {
+    name,
+    runs: Number(player.totalRuns ?? player.runs) || 0,
+    balls: Number(player.faced) || 0,
+    fours: Number(player.fours) || 0,
+    sixes: Number(player.sixes) || 0,
+  };
+}
+
+function bowlerFromCommentary(player, rosters) {
+  if (!player) return null;
+  const name = player?.athlete?.displayName || player?.athlete?.name || '';
+  if (!name) return null;
+  const balls = Number(player.balls) || 0;
+  const runs = Number(player.conceded) || 0;
+  return {
+    name,
+    style: playerStyle(rosters, name, 'bowling'),
+    overs: player.overs !== undefined && player.overs !== null ? String(player.overs) : '',
+    maidens: Number(player.maidens) || 0,
+    runs,
+    wickets: Number(player.wickets) || 0,
+    economy: balls > 0 ? Number((runs / (balls / 6)).toFixed(2)) : null,
+  };
+}
+
+// Simple public estimate from the recorded score only. It is a guide, not a prediction.
+function buildAnalysis(payload, rosters, baseMatch) {
+  const competition = payload?.header?.competitions?.[0] || {};
+  const competitors = Array.isArray(competition.competitors) ? competition.competitors : [];
+  const battingLines = [];
+  for (const competitor of competitors) {
+    const team = teamLabel(competitor?.team, '');
+    for (const line of Array.isArray(competitor?.linescores) ? competitor.linescores : []) {
+      if (!line || line.isBatting !== true) continue;
+      battingLines.push({ line, team });
+    }
+  }
+  battingLines.sort((a, b) => (Number(a.line.period) || 0) - (Number(b.line.period) || 0));
+  const current = battingLines.find((item) => Number(item.line.isCurrent) === 1) || battingLines[battingLines.length - 1];
+  if (!current) return null;
+
+  const line = current.line;
+  const stats = statsMap(line.statistics?.categories);
+  const runs = Number(line.runs) || 0;
+  const wickets = Number(line.wickets) || 0;
+  const oversText = line.overs !== undefined && line.overs !== null && line.overs !== '' ? String(line.overs) : (stats.overs || '');
+  const balls = oversToBalls(oversText);
+  const runRate = balls > 0 ? runs / (balls / 6) : 0;
+  const ballLimit = numberStat(stats, 'ballLimit') || 0;
+  let oversLimit = ballLimit > 0 ? ballLimit / 6 : numberStat(stats, 'overLimit') || Number(competition.limitedOvers) || 0;
+  if (!oversLimit) {
+    const overLimit = String(oversText).match(/\/\s*(\d+(?:\.\d+)?)\s*ov/);
+    if (overLimit) oversLimit = Number(overLimit[1]) || 0;
+  }
+  const ballsLeft = ballLimit > 0 ? Math.max(0, ballLimit - balls) : 0;
+  const battingTeam = current.team || baseMatch?.team_a?.name || 'Batting team';
+  let target = Number(line.target) || 0;
+  if (!target && Number(line.period) > 1) {
+    const previous = [...battingLines].reverse().find((item) => (Number(item.line.period) || 0) < (Number(line.period) || 0));
+    if (previous) target = (Number(previous.line.runs) || 0) + 1;
+  }
+  const chasing = target > 0 && runs < target;
+  const runsNeeded = chasing ? target - runs : null;
+  const requiredRunRate = chasing && ballsLeft > 0 ? Number((runsNeeded / (ballsLeft / 6)).toFixed(2)) : null;
+  const projectedScore = oversLimit > 0 && balls > 0 ? Math.round(runRate * oversLimit) : null;
+  let winBatting = null;
+  if (chasing && requiredRunRate !== null) {
+    const wicketsLeft = Math.max(0, 10 - wickets);
+    winBatting = clampPercent(sigmoid((runRate - requiredRunRate) * 0.45 + (wicketsLeft - 5) * 0.09) * 100);
+  } else if (!chasing && projectedScore !== null) {
+    winBatting = clampPercent(sigmoid((projectedScore - parScore(oversLimit)) / 22) * 100);
+  }
+
+  const { overs: recentOvers, deliveries, batsman, otherBatsman, bowler, otherBowler } = recentOversFromCommentary(payload);
+  return {
+    batting_team: battingTeam,
+    bowling_team: teamLabel(competitors.find((item) => teamLabel(item?.team, '') !== battingTeam)?.team, ''),
+    runs,
+    wickets,
+    overs: oversText,
+    run_rate: balls > 0 ? Number(runRate.toFixed(2)) : null,
+    target: target || null,
+    runs_needed: runsNeeded,
+    balls_left: ballLimit > 0 ? ballsLeft : null,
+    overs_limit: oversLimit || null,
+    required_run_rate: requiredRunRate,
+    projected_score: projectedScore,
+    win: winBatting !== null ? { batting: winBatting, bowling: 100 - winBatting } : null,
+    current_batter: batterFromCommentary(batsman),
+    other_batter: batterFromCommentary(otherBatsman),
+    current_bowler: bowlerFromCommentary(bowler, rosters),
+    other_bowler: bowlerFromCommentary(otherBowler, rosters),
+    recent_overs: recentOvers,
+    deliveries,
+  };
+}
+
+function summaryDetails(payload, baseMatch) {
   const competition = payload?.header?.competitions?.[0] || {};
   const competitors = Array.isArray(competition.competitors) ? competition.competitors : [];
   const innings = [];
@@ -222,11 +428,13 @@ function summaryDetails(payload) {
     }
   }
 
+  const rosters = Array.isArray(payload?.rosters) ? payload.rosters : [];
   return {
     innings: innings.slice(0, 8),
     officials,
     leaders: leaders.slice(0, 6),
     venue: payload?.gameInfo?.venue?.fullName || '',
+    analysis: buildAnalysis(payload, rosters, baseMatch),
   };
 }
 
@@ -429,15 +637,31 @@ async function getSummaryPayload(matchId, meta) {
   return payload;
 }
 
+// Pick the live match that shows the most useful analysis first:
+// a limited-overs chase, then a limited-overs match with a projection, then others.
+function livePriority(match) {
+  const analysis = match?.analysis || null;
+  if (!analysis) return 0;
+  let score = 0;
+  const chase = Number(analysis.target) > 0 && Number(analysis.runs_needed) > 0;
+  if (chase && analysis.required_run_rate !== null && analysis.required_run_rate !== undefined) score += 100;
+  else if (analysis.projected_score !== null && analysis.projected_score !== undefined) score += 60;
+  if (analysis.win) score += 20;
+  if (analysis.overs_limit) score += 10;
+  if (Array.isArray(analysis.deliveries) && analysis.deliveries.length) score += 5;
+  return score;
+}
+
 async function enrichLiveMatch(match) {
   if (!match._leagueId || !match._eventId) return;
   try {
     const payload = await getSummaryPayload(match.id, { eventId: match._eventId, leagueId: match._leagueId });
-    const details = summaryDetails(payload);
+    const details = summaryDetails(payload, match);
     if (details.venue) match.venue = details.venue;
     match.innings = details.innings;
     match.officials = details.officials;
     match.leaders = details.leaders;
+    match.analysis = details.analysis;
   } catch { /* keep the base scoreboard fields when the summary is unavailable */ }
 }
 
@@ -449,6 +673,14 @@ async function fetchFeed() {
     const live = matches.filter((match) => match.status === 'live');
     await Promise.all(live.map((match) => enrichLiveMatch(match)));
   }
+  // Put the most useful live match first. Upcoming and completed matches keep their order.
+  const statusRank = { live: 0, upcoming: 1, completed: 2 };
+  matches.sort((a, b) => {
+    const byStatus = statusRank[a.status] - statusRank[b.status];
+    if (byStatus !== 0) return byStatus;
+    if (a.status === 'live') return livePriority(b) - livePriority(a);
+    return 0;
+  });
   for (const match of matches) {
     delete match._eventId;
     delete match._leagueId;

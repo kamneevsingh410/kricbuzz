@@ -325,6 +325,174 @@ test('icc wire: scorecard endpoint builds batting, bowling and extras from the m
   }
 });
 
+test('icc wire: live match analysis includes run rates, projection, win estimate, bowlers and recent overs', async () => {
+  const analysisPayload = {
+    header: {
+      competitions: [
+        {
+          competitors: [
+            {
+              team: { id: 'sa', abbreviation: 'SA', shortDisplayName: 'SA', displayName: 'South Africa' },
+              linescores: [{ period: 1, runs: 180, wickets: 7, overs: 20, isBatting: true }],
+            },
+            {
+              team: { id: 'ind', abbreviation: 'IND', shortDisplayName: 'IND', displayName: 'India' },
+              linescores: [{
+                period: 2, runs: 120, wickets: 4, overs: 14, isBatting: true, isCurrent: 1, target: 181,
+                statistics: { categories: [{ stats: [{ name: 'ballLimit', value: 120, displayValue: '120' }] }] },
+              }],
+            },
+          ],
+          commentaries: {
+            1: {
+              sequence: 1, sortOrder: 13.1, over: { number: 13, overs: 12.1, ball: 1, runs: 7, wickets: 0 },
+              bowler: { athlete: { displayName: 'Bowler One' }, overs: 4, maidens: 0, conceded: 30, wickets: 2, balls: 24 },
+              otherBowler: { athlete: { displayName: 'Bowler Two' }, overs: 3, maidens: 1, conceded: 18, wickets: 1, balls: 18 },
+              batsman: { athlete: { displayName: 'Batter One' }, totalRuns: 50, faced: 30, fours: 5, sixes: 1 },
+              otherBatsman: { athlete: { displayName: 'Batter Two' }, totalRuns: 20, faced: 18, fours: 2, sixes: 0 },
+            },
+            2: { sequence: 2, sortOrder: 14.1, over: { number: 14, runs: 3, wickets: 1 }, bowler: { athlete: { displayName: 'Bowler One' }, overs: 4.1, conceded: 33, wickets: 2, balls: 25 }, batsman: { athlete: { displayName: 'Batter One' }, totalRuns: 50, faced: 30 } },
+            3: {
+              sequence: 3, sortOrder: 14.2, over: { number: 14, overs: 14.2, ball: 2, runs: 9, wickets: 1 },
+              bowler: { athlete: { displayName: 'Bowler One' }, overs: 4.2, conceded: 39, wickets: 2, balls: 26 },
+              batsman: { athlete: { displayName: 'Batter One' }, totalRuns: 56, faced: 32, fours: 6, sixes: 1 },
+              shortText: 'Bowler One to Batter One, FOUR', text: 'Driven through the covers for four.',
+              scoreValue: 4, boundary: true, homeScore: '120/4',
+            },
+          },
+        },
+      ],
+    },
+    rosters: [
+      {
+        team: { id: 'ind', abbreviation: 'IND' },
+        roster: [
+          { athlete: { displayName: 'Bowler One', style: [{ type: 'bowling', description: 'Right-arm offbreak' }] }, linescores: [] },
+          { athlete: { displayName: 'Bowler Two', style: [{ type: 'bowling', description: 'Right-arm fast' }] }, linescores: [] },
+        ],
+      },
+    ],
+  };
+  const analysisServer = createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(analysisPayload));
+  });
+  await new Promise((resolve) => analysisServer.listen(0, '127.0.0.1', resolve));
+  const analysisBase = `http://127.0.0.1:${analysisServer.address().port}/cricket`;
+  const analysisSrv = await startServer({
+    ICC_FEED_URL: feedUrl,
+    ICC_SUMMARY_BASE: analysisBase,
+    ICC_ENRICH_LIVE: '1',
+    ICC_CACHE_MS: '60000',
+  });
+  try {
+    const res = await api(analysisSrv.base, '/api/icc/matches');
+    assert.equal(res.status, 200);
+    const live = res.data.matches.find((m) => m.status === 'live');
+    const analysis = live.analysis;
+    assert.ok(analysis, 'live analysis is present');
+    assert.equal(analysis.batting_team, 'India');
+    assert.equal(analysis.run_rate, 8.57);
+    assert.equal(analysis.target, 181);
+    assert.equal(analysis.runs_needed, 61);
+    assert.equal(analysis.balls_left, 36);
+    assert.equal(analysis.required_run_rate, 10.17);
+    assert.equal(analysis.projected_score, 171);
+    assert.ok(analysis.win.batting >= 5 && analysis.win.batting <= 95);
+    assert.equal(analysis.win.batting + analysis.win.bowling, 100);
+    assert.equal(analysis.current_bowler.name, 'Bowler One');
+    assert.equal(analysis.current_bowler.style, 'Right-arm offbreak');
+    assert.equal(analysis.current_bowler.economy, 9);
+    assert.equal(analysis.current_batter.name, 'Batter One');
+    assert.equal(analysis.other_bowler.name, 'Bowler Two');
+    assert.deepEqual(analysis.recent_overs, [
+      { over: 12, runs: 7, wickets: 0 },
+      { over: 13, runs: 9, wickets: 1 },
+    ]);
+    assert.equal(analysis.deliveries.length, 3);
+    const latestBall = analysis.deliveries[0];
+    assert.equal(latestBall.over, '14.2');
+    assert.equal(latestBall.badge, '4');
+    assert.equal(latestBall.boundary, true);
+    assert.equal(latestBall.wicket, false);
+    assert.equal(latestBall.batter, 'Batter One');
+    assert.equal(latestBall.bowler, 'Bowler One');
+    assert.equal(latestBall.text, 'Driven through the covers for four.');
+    assert.equal(latestBall.short_text, 'Bowler One to Batter One, FOUR');
+    assert.equal(latestBall.score, '120/4');
+    assert.equal(analysis.deliveries[2].over, '12.1');
+    assert.equal(analysis.deliveries[2].badge, '0');
+  } finally {
+    await analysisSrv.stop();
+    await new Promise((resolve) => analysisServer.close(resolve));
+  }
+});
+
+test('icc wire: live matches put a limited-overs chase first in the list', async () => {
+  const makeEvent = (id, name) => ({
+    id,
+    date: `2026-12-26T0${id === '2001' ? '3' : '9'}:00:00Z`,
+    name,
+    status: { type: { state: 'in', description: 'Live' } },
+    season: { type: '8048' },
+    competitions: [{
+      competitors: [
+        { order: 1, score: '180/7 (20 ov)', team: { displayName: `${name} A`, shortDisplayName: 'TEA' } },
+        { order: 2, score: '120/4 (14 ov)', team: { displayName: `${name} B`, shortDisplayName: 'TEB' } },
+      ],
+    }],
+  });
+  const twoLiveFeed = {
+    scores: [{
+      leagues: [{ id: '8048', name: 'ICC Limited Overs' }],
+      events: [makeEvent('2001', 'Test Match'), makeEvent('2002', 'Chase Match')],
+    }],
+  };
+  const chaseSummary = {
+    header: { competitions: [{ competitors: [
+      { team: { displayName: 'Chase Match A' }, linescores: [{ period: 1, runs: 180, wickets: 7, overs: 20, isBatting: true }] },
+      { team: { displayName: 'Chase Match B' }, linescores: [{
+        period: 2, runs: 120, wickets: 4, overs: 14, isBatting: true, isCurrent: 1, target: 181,
+        statistics: { categories: [{ stats: [{ name: 'ballLimit', value: 120, displayValue: '120' }] }] },
+      }] },
+    ] }] },
+  };
+  const testSummary = {
+    header: { competitions: [{ competitors: [
+      { team: { displayName: 'Test Match A' }, linescores: [{ period: 1, runs: 100, wickets: 5, overs: 30, isBatting: true, isCurrent: 1 }] },
+      { team: { displayName: 'Test Match B' }, linescores: [] },
+    ] }] },
+  };
+  const feedSrv = createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(twoLiveFeed));
+  });
+  const summarySrv = createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(req.url.includes('event=2002') ? chaseSummary : testSummary));
+  });
+  await new Promise((resolve) => feedSrv.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve) => summarySrv.listen(0, '127.0.0.1', resolve));
+  const featured = await startServer({
+    ICC_FEED_URL: `http://127.0.0.1:${feedSrv.address().port}/feed`,
+    ICC_SUMMARY_BASE: `http://127.0.0.1:${summarySrv.address().port}/cricket`,
+    ICC_ENRICH_LIVE: '1',
+    ICC_CACHE_MS: '60000',
+  });
+  try {
+    const res = await api(featured.base, '/api/icc/matches');
+    assert.equal(res.status, 200);
+    const live = res.data.matches.filter((m) => m.status === 'live');
+    assert.deepEqual(live.map((m) => m.id), ['icc-2002', 'icc-2001']);
+    assert.equal(live[0].analysis.required_run_rate, 10.17);
+    assert.equal(live[1].analysis.win, null);
+  } finally {
+    await featured.stop();
+    await new Promise((resolve) => feedSrv.close(resolve));
+    await new Promise((resolve) => summarySrv.close(resolve));
+  }
+});
+
 test('icc wire: upstream failure returns 502 when nothing is cached', async () => {
   const broken = await startServer({ ICC_FEED_URL: 'http://127.0.0.1:1/feed', ICC_CACHE_MS: '60000', ICC_ENRICH_LIVE: '0' });
   try {
